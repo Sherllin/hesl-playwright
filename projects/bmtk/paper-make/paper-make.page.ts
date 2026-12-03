@@ -70,7 +70,15 @@ export class PaperMakePage {
         if (await checkbox.isChecked() !== selected.includes(name)) await dialog.getByText(name, { exact: true }).click();
         await expect(checkbox).toBeChecked({ checked: selected.includes(name) });
       }
-    } else await expect(dialog).toContainText('题目 PDF');
+    } else {
+      const pdf = dialog.getByRole('radio', { name: 'PDF', exact: true });
+      if (await pdf.isVisible()) {
+        await pdf.check();
+        await expect(dialog.getByText('题目', { exact: true })).toBeVisible();
+      } else {
+        await expect(dialog).toContainText('题目 PDF');
+      }
+    }
     const [response, download] = await Promise.all([
       responseFor(this.page, 'POST', '/security-governance/controlled-outputs'),
       this.page.waitForEvent('download', { timeout: 90_000 }),

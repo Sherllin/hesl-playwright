@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { businessResponse, responseFor } from '../../support/api';
+import { paperScores } from '../../support/paper-scores';
+import { openTemplateImport } from '../../support/template-import-entry';
 import type { SavedQuestion } from './language.assertions';
 import type { TemplateFormat } from './template-tools';
 
@@ -10,16 +12,15 @@ export interface LanguagePaper {
 export class HistoryImportPage {
   constructor(private readonly page: Page) { }
   private importDialog(): Locator {
-    return this.page.getByRole('dialog').filter({ hasText: '历史试卷导入' });
+    return this.page.getByRole('dialog', { name: /^(模板导入|历史试卷导入)$/ });
   }
   row(name: string): Locator {
     return this.page.getByRole('row').filter({ has: this.page.getByText(name, { exact: true }) });
   }
   async downloadTemplate(format: TemplateFormat, target: string): Promise<void> {
     await this.page.getByRole('tab', { name: '试卷库', exact: true }).click();
-    await this.page.getByRole('button', { name: '历史试卷导入', exact: true }).click();
     const dialog = this.importDialog();
-    await expect(dialog.getByText(/请按模板填写题目/), '本单要求关闭AI的官方模板导入入口，请切换到非AI测试环境').toBeVisible();
+    await openTemplateImport(this.page, '历史试卷导入', dialog);
     const downloaded = this.page.waitForEvent('download');
     await dialog.getByRole('button', { name: format === 'excel' ? /下载 Excel 模板$/ : /下载 Word 模板$/ }).click();
     const file = await downloaded;
@@ -31,7 +32,7 @@ export class HistoryImportPage {
     await dialog.locator('input[type="file"]').setInputFiles(file);
     await dialog.getByRole('textbox', { name: `${name}试卷年份`, exact: true }).fill('2026');
     const imported = responseFor(this.page, 'POST', '/qrepo/paper/import-template');
-    await dialog.getByRole('button', { name: '导入并编辑', exact: true }).click();
+    await dialog.getByRole('button', { name: /^导\s*入(?:并编辑)?$/ }).click();
     const draft = await businessResponse<LanguagePaper>(await imported);
     // E200 only completes parsing; Next's editor route may still be loading.
     await this.page.waitForURL(/\/create\/paper\?.*draftId=/, {
@@ -42,14 +43,7 @@ export class HistoryImportPage {
     return draft;
   }
   async scoreAndSave(name: string, count: number, info: TestInfo): Promise<string> {
-    await this.page.getByText('设置分值', { exact: true }).click();
-    const drawer = this.page.locator('.ant-drawer-content').filter({ hasText: '设置分值' });
-    // Score rows are ordered by the paper's question order; int32 count is not an entity ID.
-    const inputs = drawer.locator('.score-table tbody .ant-input-number-input');
-    await expect(inputs).toHaveCount(count);
-    for (const input of await inputs.all()) { await input.fill('2'); await input.blur(); }
-    await drawer.getByRole('button', { name: /确\s*定/ }).click();
-    await expect(drawer).toBeHidden();
+    await paperScores(this.page, Array<number>(count).fill(2));
     const saved = responseFor(this.page, 'POST', '/qrepo/paper');
     void saved.catch(() => undefined);
     await this.page.getByRole('button', { name: '保存试卷', exact: true }).click();
@@ -102,7 +96,13 @@ export class HistoryImportPage {
     await this.row(name).getByRole('button', { name: '下载', exact: true }).click();
     const dialog = this.page.getByRole('dialog', { name: '下载试卷', exact: true });
     await expect(dialog).toBeVisible();
-    await dialog.getByPlaceholder('可填写本次输出用途').fill('E2E泰语模板导入及PDF字形回归');
+    const purpose = dialog.getByPlaceholder('可填写本次输出用途');
+    if (await purpose.isVisible()) {
+      await purpose.fill('E2E泰语模板导入及PDF字形回归');
+    } else {
+      await dialog.getByRole('radio', { name: 'PDF', exact: true }).check();
+      await dialog.getByRole('checkbox', { name: '题目', exact: true }).check();
+    }
     const downloaded = this.page.waitForEvent('download', { timeout: 120_000 });
     await dialog.getByRole('button', { name: /确\s*定/, exact: true }).click();
     const file = await downloaded;

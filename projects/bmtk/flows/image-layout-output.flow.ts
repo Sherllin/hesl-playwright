@@ -112,7 +112,7 @@ export async function runImageLayoutOutput(actors: Actors, config: BmtkConfig, i
     await new TaskPage(paperReviewer.page).openNodeTask(projectName, /去审卷/);
     const review = new PaperReviewPage(paperReviewer.page);
     assertImagePaperPreserved(saved, await review.readPaper(paperReviewer.token, saved.paperId));
-    await review.approveAndSubmit();
+    await review.approveAndSubmit(paperReviewer.token, saved.paperId);
     await project.enterProject(projectName);
     await activities.finishPaperReview();
     await make.associateStyle(style, saved.paperId);

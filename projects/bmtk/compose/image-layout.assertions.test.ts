@@ -4,7 +4,7 @@ import { assertPaperPreserved, type SavedPaper } from './matching.assertions';
 import type { MatchingQuestion } from '../question-bank/matching';
 import { parseJson } from '../support/api';
 
-interface TestNode { id: string | number; rootId?: string | number; question: string; answer?: string; questionScore: number | null; subQuestions: TestNode[] }
+interface TestNode { id: string | number; rootId?: string | number; question: string; answer?: string; questionScore: number | null; scoreRule?: unknown; subQuestions: TestNode[] }
 
 function papers() {
   const sent: SavedPaper = {
@@ -71,6 +71,26 @@ test('组合直接子题保存时分配卷内ID，读取与再次提交分别使
   assertPaperPreserved(submitted, structuredClone(submitted));
   expect(JSON.stringify(sent), '检查不能改写实际发送证据').toBe(original);
   expect(() => assertPaperPreserved(stored, submitted), '只读重载仍禁止擅自换号').toThrow();
+});
+
+test('带大题分值规则的组合题保存时必须保留原小题ID', () => {
+  const { sent, stored: renumbered } = papers();
+  const scored = Object.assign(sent, { qrPaperStemDTOList: [{ stemsNo: 2, scoreRule: { version: 1 } }] });
+  edit(scored, 1, root => { root.subQuestions[0].rootId = root.id; });
+  const unchanged = structuredClone(scored);
+  assertImagePaperSave(scored, unchanged);
+  const changed = { ...renumbered, qrPaperStemDTOList: scored.qrPaperStemDTOList };
+  expect(() => assertImagePaperSave(scored, changed)).toThrow(/保存重进保持全部业务内容/);
+});
+
+test('保存和重载均拒绝嵌套题目分值规则丢失或变化', () => {
+  const { sent } = papers();
+  edit(sent, 1, root => { root.subQuestions[0].scoreRule = { version: 1 }; });
+  const altered = structuredClone(sent);
+  edit(altered, 1, root => { root.subQuestions[0].scoreRule = { version: 2 }; });
+  expect(() => assertImagePaperSave(sent, altered)).toThrow(/保持各题分值规则/);
+  edit(altered, 1, root => { delete root.subQuestions[0].scoreRule; });
+  expect(() => assertImagePaperPreserved(sent, altered)).toThrow(/保持各题分值规则/);
 });
 
 for (const [label, index, change] of [

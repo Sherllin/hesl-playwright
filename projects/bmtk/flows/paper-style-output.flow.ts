@@ -106,7 +106,7 @@ export async function runPaperStyleOutput(actors: Actors, config: BmtkConfig, in
     await project.enterProject(projectName);
     await activities.openPaperReview(paperReviewer.name);
     await new TaskPage(paperReviewer.page).openNodeTask(projectName, /去审卷/);
-    await new PaperReviewPage(paperReviewer.page).approveAndSubmit();
+    await new PaperReviewPage(paperReviewer.page).approveAndSubmit(paperReviewer.token, saved.paperId);
     await project.enterProject(projectName);
     await activities.finishPaperReview();
     const binding = await make.associateStyle(style, saved.paperId);

@@ -9,9 +9,17 @@ type CreateProject = { name: string; leader: string } & (
 export class ProjectPage {
   async create(input: CreateProject): Promise<{ bankId: string }> {
     await this.page.goto('/project/manage', { waitUntil: 'domcontentloaded' });
-    await this.page.getByRole('button', { name: '新建命题项目', exact: true }).click();
+    const createButton = this.page.getByRole('button', { name: '新建命题项目', exact: true });
     const drawer = this.page.locator('.ant-drawer-content').filter({ hasText: '新建命题项目' });
-    await drawer.getByPlaceholder('请填写项目名称').fill(input.name);
+    const projectName = drawer.getByPlaceholder('请填写项目名称');
+    const singleCreate = this.page.getByRole('menuitem', { name: '单个创建', exact: true });
+    await createButton.click();
+    const entry = await Promise.race([
+      singleCreate.waitFor({ state: 'visible', timeout: 15_000 }).then(() => 'menu'),
+      projectName.waitFor({ state: 'visible', timeout: 15_000 }).then(() => 'drawer'),
+    ]);
+    if (entry === 'menu') await singleCreate.click();
+    await projectName.fill(input.name);
     await this.fillProjectDateRange(drawer);
     await drawer.getByText('请选择项目负责人', { exact: true }).click();
     await selectMembersInModal(this.page, [input.leader]);
@@ -30,7 +38,7 @@ export class ProjectPage {
       if (await folder.isEditable()) await folder.fill(input.folderName);
       await this.page.locator('.ant-select-dropdown:visible').getByTitle(input.folderName, { exact: true }).click();
     } else {
-      const bank = drawer.getByRole('combobox');
+      const bank = drawer.locator('#bankIds');
       await bank.click();
       if (await bank.isEditable()) await bank.fill(input.bankName);
       await this.page.locator('.ant-select-dropdown:visible').getByTitle(input.bankName, { exact: true }).click();

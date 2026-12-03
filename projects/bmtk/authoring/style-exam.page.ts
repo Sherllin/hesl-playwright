@@ -5,6 +5,10 @@ import { focusEditorEnd } from './editor-caret';
 
 export interface ConfirmedExamQuestion { id: string; question: string }
 
+const comparableFormula = (latex: string) => latex
+  .replace(/\\(?:left|right)(?=[()[\]])|\s+/g, '')
+  .replace(/([_^])\{([a-z0-9]|\\[a-z]+)\}/gi, '$1$2');
+
 /** 仅提取 REMOTE-19.3 使用的单选/简答正常出题能力。 */
 export class StyleExamAuthoringPage {
   constructor(private readonly page: Page) { }
@@ -44,16 +48,34 @@ export class StyleExamAuthoringPage {
         await focusEditorEnd(stem);
         await editor.getByRole('button').and(editor.getByTitle('公式', { exact: true })).click();
         const dialog = this.page.getByRole('dialog', { name: '公式', exact: true });
-        await dialog.getByRole('textbox').fill(question.formula);
-        await expect(dialog.locator('mjx-container svg')).toBeVisible();
-        await dialog.getByRole('button', { name: /^确\s*定$/ }).click();
+        const confirm = dialog.getByRole('button', { name: /^确\s*定$/ });
+        await expect(confirm).toBeEnabled();
+        const mathField = dialog.locator('math-field');
+        if (await mathField.isVisible()) {
+          await mathField.evaluate((field, latex) => {
+            const clipboardData = new DataTransfer();
+            clipboardData.setData('application/x-latex', latex);
+            field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData }));
+          }, question.formula);
+          await expect(dialog.locator('.formula-result-surface .katex')).toBeVisible();
+        } else {
+          await dialog.getByRole('textbox').fill(question.formula);
+          await expect(dialog.locator('mjx-container svg')).toBeVisible();
+        }
+        await confirm.click();
         await expect(dialog).toBeHidden();
       }
       if (question.image) {
         await focusEditorEnd(stem);
         await editor.getByRole('button').and(editor.getByTitle('图片', { exact: true })).click();
         const dialog = this.page.getByRole('dialog', { name: '图片', exact: true });
-        await dialog.getByRole('button', { name: '文件', exact: true }).click();
+        await expect(dialog).toBeVisible();
+        const localUpload = dialog.getByRole('tab', { name: '本地上传', exact: true });
+        if (await localUpload.isVisible()) {
+          await localUpload.click();
+        } else {
+          await dialog.getByRole('button', { name: '文件', exact: true }).click();
+        }
         await dialog.locator('input[type="file"]').setInputFiles(question.image);
         const confirm = dialog.getByRole('button', { name: /^确\s*定$/ });
         await expect(confirm).toBeEnabled();
@@ -96,7 +118,9 @@ export class StyleExamAuthoringPage {
       expect(slot?.confirmed, `第${index + 1}题必须真正确认`).toBe(true);
       expect(typeof slot!.questionId).toBe('string');
       expect(slot!.draftPayload.question).toContain(question.stem);
-      if (question.formula) expect(slot!.draftPayload.question).toContain(question.formula);
+      if (question.formula) {
+        expect(comparableFormula(slot!.draftPayload.question)).toContain(comparableFormula(question.formula));
+      }
       if (question.image) expect(slot!.draftPayload.question).toMatch(/<img\b/);
       confirmed.push({ id: slot!.questionId, question: slot!.draftPayload.question });
     }

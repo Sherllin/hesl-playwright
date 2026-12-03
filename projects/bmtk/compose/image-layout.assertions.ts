@@ -3,7 +3,18 @@ import { parseJson } from '../support/api';
 import type { MatchingQuestion } from '../question-bank/matching';
 import { assertPaperPreserved, type SavedPaper } from './matching.assertions';
 
-interface QuestionNode { id: string; rootId?: string; questionType?: number; subQuestions?: QuestionNode[]; options?: QuestionNode[] }
+interface QuestionNode { id: string; rootId?: string; questionType?: number; scoreRule?: unknown; subQuestions?: QuestionNode[]; options?: QuestionNode[] }
+
+function questionScoreRules(node: QuestionNode): Array<{ id: string; rule: unknown }> {
+  const own = node.scoreRule == null ? [] : [{ id: node.id, rule: node.scoreRule }];
+  const children = [...(node.subQuestions ?? []), ...(node.options ?? [])];
+  return [...own, ...children.flatMap(questionScoreRules)];
+}
+
+function stemScoreRules(paper: SavedPaper) {
+  return (paper.qrPaperStemDTOList ?? []).filter(stem => stem.scoreRule != null)
+    .map(stem => ({ stemsNo: stem.stemsNo, rule: stem.scoreRule }));
+}
 
 export function assertImagePaperSources(paper: SavedPaper, sources: MatchingQuestion[]): void {
   expect(paper.qrPaperQuestionDTOList.map(q => q.originalQuestionId), '首次保存保持原题身份和选入顺序')
@@ -25,10 +36,12 @@ export function assertImagePaperSources(paper: SavedPaper, sources: MatchingQues
 
 export function assertImagePaperPreserved(before: SavedPaper, after: SavedPaper): void {
   assertPaperPreserved(before, after);
+  expect(stemScoreRules(after), '保存和重载保持大题分值规则').toEqual(stemScoreRules(before));
   for (const [index, item] of before.qrPaperQuestionDTOList.entries()) {
     const root = parseJson<QuestionNode>(item.questionContent);
-    if (root.questionType !== 6) continue;
     const actual = parseJson<QuestionNode>(after.qrPaperQuestionDTOList[index].questionContent);
+    expect(questionScoreRules(actual), '保存和重载保持各题分值规则').toEqual(questionScoreRules(root));
+    if (root.questionType !== 6) continue;
     expect((actual.subQuestions ?? []).map(child => child.rootId), '读取保持卷内小题根归属')
       .toEqual((root.subQuestions ?? []).map(child => child.rootId));
   }
@@ -36,13 +49,19 @@ export function assertImagePaperPreserved(before: SavedPaper, after: SavedPaper)
 
 export function assertImagePaperSave(sent: SavedPaper, stored: SavedPaper): void {
   expect(stored.qrPaperQuestionDTOList).toHaveLength(sent.qrPaperQuestionDTOList.length);
+  const roots = sent.qrPaperQuestionDTOList.map(item => parseJson<QuestionNode>(item.questionContent));
+  // 带分值规则的保存路径保留小题 ID，旧路径则为直接小题分配卷内 ID。
+  if (stemScoreRules(sent).length || roots.some(root => questionScoreRules(root).length > 0)) {
+    assertImagePaperPreserved(sent, stored);
+    return;
+  }
   const expected = structuredClone(sent);
   const existing = new Set<string>();
   const collectIds = (node: QuestionNode) => {
     if (node.id != null) existing.add(String(node.id));
     for (const child of [...(node.subQuestions ?? []), ...(node.options ?? [])]) collectIds(child);
   };
-  for (const item of sent.qrPaperQuestionDTOList) collectIds(parseJson<QuestionNode>(item.questionContent));
+  roots.forEach(collectIds);
   const assigned = new Set<string>();
   for (const [index, item] of expected.qrPaperQuestionDTOList.entries()) {
     const root = parseJson<QuestionNode>(item.questionContent);

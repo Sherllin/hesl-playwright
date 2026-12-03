@@ -5,6 +5,7 @@ import type { MatchingQuestion } from '../question-bank/matching';
 export interface SavedPaper {
   paperId: string;
   paperScore: number | string;
+  qrPaperStemDTOList?: Array<{ stemsNo: number; scoreRule?: unknown }>;
   qrPaperQuestionDTOList: Array<{ originalQuestionId: string; questionContent: string }>;
 }
 export interface ReorderExpectation { scores: readonly number[]; order: readonly number[] }

@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { businessResponse, parseJson, readApi, responseFor } from '../support/api';
 import { assertFormulaDraftSlots, assertFormulaLabels, assertStoredFormulaQuestions, formulaSource, type FormulaSample, type FormulaDraftSlot } from '../paper-make/template-import/formula-options.assertions';
 import { fillFormulaTemplate, readFormulaDocx } from '../paper-make/template-import/formula-options.tools';
+import { openTemplateImport } from '../support/template-import-entry';
 import type { SingleChoiceQuestion } from './single-choice.page';
 
 type Slot = FormulaDraftSlot;
@@ -43,8 +44,8 @@ export class FormulaTemplateAuthoringPage {
     const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     await info.attach('official-word-template', { path: original, contentType: mime });
     const parse = async (file: string, round: number) => {
-      await this.page.getByRole('button', { name: '导入题目', exact: true }).click();
       const dialog = this.page.getByRole('dialog', { name: '导入题目', exact: true });
+      await openTemplateImport(this.page, '导入题目', dialog);
       await dialog.locator('input[type="file"]').setInputFiles(file);
       const parsed = responseFor(this.page, 'POST', '/workspace/parse-template');
       const checked = responseFor(this.page, 'POST', '/workspace/import-check');
@@ -75,7 +76,7 @@ export class FormulaTemplateAuthoringPage {
       await dialog.getByRole('button', { name: '确认导入', exact: true }).click();
       const confirmation = this.page.getByRole('dialog').filter({ hasText: '题目确认' });
       const imported = responseFor(this.page, 'PUT', '/workspace/import');
-      await confirmation.getByRole('button', { name: '导入', exact: true }).click();
+      await confirmation.getByRole('button', { name: /^导\s*入$/ }).click();
       const workspace = await businessResponse<Workspace>(await imported);
       await expect(dialog).toBeHidden();
       await info.attach(`formula-round-${round + 1}-workspace`, { body: JSON.stringify(workspace), contentType: 'application/json' });

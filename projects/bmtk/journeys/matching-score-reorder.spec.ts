@@ -51,7 +51,7 @@ test('CASE-001 匹配题2/5分换序后分值、答案、来源身份和最终PD
     const paper = await review.readPaper(reviewer.token, saved.paperId);
     assertMatchingPaper(paper, source, { scores: [2, 5], order: [1, 0] });
     assertPaperPreserved(saved, paper);
-    await review.approveAndSubmit();
+    await review.approveAndSubmit(reviewer.token, saved.paperId);
   });
   await test.step('制卷结项并核对最终试卷和答案PDF', async () => {
     await project.enterProject(projectName);

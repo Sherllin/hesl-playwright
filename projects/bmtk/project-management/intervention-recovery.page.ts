@@ -39,13 +39,16 @@ export class InterventionRecoveryPage {
 
   private async recordRow(card: Locator, id: string) {
     const row = card.locator(`tr[data-row-key="${id}"]`);
+    const ids = () => card.locator('tr.ant-table-row').evaluateAll(rows => rows.map(r => r.getAttribute('data-row-key')));
+    await expect.poll(ids, { message: '等待待处理申请列表渲染' }).not.toHaveLength(0);
     const first = card.getByTitle('1', { exact: true });
-    if (await first.isVisible()) await first.click();
-    await expect(card.locator('.ant-spin-spinning')).toHaveCount(0);
+    if (await first.isVisible()) {
+      await first.click();
+      await expect(first).toHaveClass(/ant-pagination-item-active/);
+    }
     while (!(await row.count())) {
       const next = card.locator('.ant-pagination-next:not(.ant-pagination-disabled)');
       await expect(next, `待介入列表必须包含本次申请${id}`).toHaveCount(1);
-      const ids = () => card.locator('tr.ant-table-row').evaluateAll(rows => rows.map(r => r.getAttribute('data-row-key')));
       const before = await ids();
       await next.getByRole('button').click();
       await expect.poll(ids).not.toEqual(before);
@@ -54,18 +57,23 @@ export class InterventionRecoveryPage {
   }
 
   async acknowledge(record: InterventionRecord) {
-    await this.page.goto('/project/manage', { waitUntil: 'domcontentloaded' });
     const loaded = responseFor(this.page, 'GET', '/qrProject/intervention/list');
-    await this.page.getByRole('tab', { name: '介入请求', exact: true }).click();
+    await this.page.goto('/project/manage', { waitUntil: 'domcontentloaded' });
+    const tab = this.page.getByRole('tab', { name: /^(介入请求|项目变更申请)$/ });
+    const isChangePanel = (await tab.innerText()).trim() === '项目变更申请';
+    await tab.click();
     await businessResponse(await loaded);
-    const row = await this.recordRow(this.page.getByTestId('intervention-pending-card'), record.id);
+    const pending = isChangePanel
+      ? this.page.getByRole('region', { name: '待处理', exact: true })
+      : this.page.getByTestId('intervention-pending-card');
+    const row = await this.recordRow(pending, isChangePanel ? `INTERVENTION-${record.id}` : record.id);
     await expect(row).toContainText(record.projectName);
     await expect(row.getByText(record.reason, { exact: true })).toBeVisible();
     await row.getByText('处理', { exact: true }).click();
-    const gateway = this.page.getByRole('dialog', { name: '处理介入请求', exact: true });
+    const gateway = this.page.getByRole('dialog', { name: /^(处理介入请求|项目介入申请)$/ });
     await expect(gateway.getByText(record.reason, { exact: true })).toBeVisible();
     const acknowledged = responseFor(this.page, 'POST', '/qrProject/intervention/acknowledge');
-    await gateway.getByRole('button', { name: '确定介入', exact: true }).click();
+    await gateway.getByRole('button', { name: /^(确定介入|介入流程)$/ }).click();
     await businessResponse(await acknowledged);
     await expect(gateway).toBeHidden();
   }

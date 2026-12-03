@@ -134,7 +134,7 @@ export async function runHorizontalRuleOutput(actors: Actors, config: BmtkConfig
     await project.enterProject(projectName);
     await activities.openPaperReview(paperReviewer.name);
     await new TaskPage(paperReviewer.page).openNodeTask(projectName, /去审卷/);
-    await new PaperReviewPage(paperReviewer.page).approveAndSubmit();
+    await new PaperReviewPage(paperReviewer.page).approveAndSubmit(paperReviewer.token, saved.paperId);
     await project.enterProject(projectName);
     await activities.finishPaperReview();
     await make.associateStyle(style, saved.paperId);

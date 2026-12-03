@@ -92,8 +92,13 @@ export class ActivitiesPage {
     await this.page.getByRole('button', { name: /新建组卷任务/ }).click();
     const drawer = this.page.getByRole('dialog').filter({ has: this.page.getByPlaceholder('请输入试卷名称') });
     await drawer.getByPlaceholder('请输入试卷名称').fill(input.name);
-    await drawer.locator('.ant-select-selector').filter({ hasText: '请选择组卷专家' }).click();
-    await this.page.locator('.ant-select-dropdown:visible').getByText(input.composer, { exact: true }).click();
+    const expertField = drawer.locator('.ant-form-item').filter({ has: this.page.getByText('组卷专家', { exact: true }) });
+    const selected = expertField.locator('.ant-select-selection-item');
+    if (!(await selected.getByText(input.composer, { exact: true }).isVisible())) {
+      await expertField.locator('.ant-select-selector').click();
+      await this.page.locator('.ant-select-dropdown:visible').getByText(input.composer, { exact: true }).click();
+    }
+    await expect(selected).toHaveText([input.composer]);
     await drawer.getByPlaceholder('请输入试卷分值').fill(String(input.total));
     const created = responseFor(this.page, 'POST', '/paper-compose/add-paper-compose');
     await drawer.getByRole('button', { name: /确\s*认/ }).click();

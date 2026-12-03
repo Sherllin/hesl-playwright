@@ -117,7 +117,7 @@ export async function runCustomSectionsOutput(actors: Actors, config: BmtkConfig
     const paper = await review.readPaper(paperReviewer.token, saved.paperId) as SectionPaper;
     await info.attach('custom-sections-review-paper', { body: JSON.stringify(paper), contentType: 'application/json' });
     assertCustomSectionPaper(paper, sources, types);
-    await review.approveAndSubmit();
+    await review.approveAndSubmit(paperReviewer.token, saved.paperId);
     await project.enterProject(projectName);
     await activities.finishPaperReview();
     await make.associateStyle(style, saved.paperId);

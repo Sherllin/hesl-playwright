@@ -7,6 +7,7 @@ export interface TenantIdentity { tenantUserDTO: { id: string; code: string; nam
 export async function selectTenant(
   page: Page, tenant: Locator, settled: () => Promise<void> = async () => {},
 ): Promise<TenantIdentity> {
+  const origin = new URL(page.url()).origin;
   const completed = async (path: string) => {
     const response = await responseFor(page, 'GET', path);
     expect(response.ok(), `${path}的真实浏览器HTTP响应必须成功`).toBe(true);
@@ -18,7 +19,8 @@ export async function selectTenant(
     } catch (error) {
       // getUserInfo成功后才会自动导航；只对已证实的CDP响应体回收采用可观测URL证据。
       if (!(error instanceof Error) || !/Network\.getResponseBody.*No resource with given identifier/.test(error.message)) throw error;
-      await expect(page, '身份响应体被回收时必须已完成真实自动导航').not.toHaveURL(url => url.pathname === '/pick');
+      await page.waitForURL(url => url.origin === origin && !['/pick', '/login'].includes(url.pathname),
+        { waitUntil: 'commit', timeout: 30_000 });
       return;
     }
     const body = parseJson<Envelope<unknown>>(text);

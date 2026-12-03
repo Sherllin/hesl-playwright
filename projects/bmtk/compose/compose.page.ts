@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { businessResponse, parseJson, responseFor } from '../support/api';
+import { paperScores } from '../support/paper-scores';
 import { TaskPage } from '../support/task.page';
 import type { MatchingQuestion } from '../question-bank/matching';
 import type { SavedPaper } from './matching.assertions';
@@ -31,34 +32,16 @@ export class ComposePage {
     await expect(drawer).toBeHidden();
   }
 
-  private async scoreDrawer() {
-    await this.page.getByText('设置分值', { exact: true }).click();
-    return this.page.locator('.ant-drawer-content').filter({ hasText: '设置分值' });
-  }
-
   async setChildScores(scores: readonly number[]) {
-    const drawer = await this.scoreDrawer();
-    const inputs = drawer.locator('.score-table tbody .ant-input-number-input');
-    await expect(inputs).toHaveCount(scores.length);
-    for (const [index, score] of scores.entries()) {
-      await inputs.nth(index).fill(String(score));
-      await inputs.nth(index).blur();
-    }
-    await drawer.getByRole('button', { name: /确\s*定/ }).click();
-    await expect(drawer).toBeHidden();
+    await paperScores(this.page, scores);
   }
 
   async readChildScores(): Promise<number[]> {
-    const drawer = await this.scoreDrawer();
-    const inputs = drawer.locator('.score-table tbody .ant-input-number-input');
-    const result = await Promise.all((await inputs.all()).map(async input => Number(await input.inputValue())));
-    await drawer.getByRole('button', { name: /确\s*定/ }).click();
-    await expect(drawer).toBeHidden();
-    return result;
+    return paperScores(this.page);
   }
 
   async moveChildDown(stem: string, oneBasedIndex: number) {
-    const root = this.page.locator('[id^="question-"][data-ai-review-numbering-path]').filter({
+    const root = this.page.locator('[data-ai-review-numbering-path]').filter({
       has: this.page.locator('[data-confidential-target-type="QUESTION"]').filter({ hasText: stem }),
     });
     await expect(root).toHaveCount(1);

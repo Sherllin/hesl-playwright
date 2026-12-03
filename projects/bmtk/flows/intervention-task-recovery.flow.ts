@@ -118,7 +118,10 @@ export async function runInterventionTaskRecovery(actors: Actors, keepOtherTask:
     const rejectedLoad = responseFor(originalAuthor.page, 'GET', '/question-creation/page-view-token');
     await originalAuthor.page.goto(originalTaskUrl, { waitUntil: 'domcontentloaded' });
     expect(parseJson<Envelope<unknown>>(await (await rejectedLoad).text()).code).toBe('10301');
-    await expect(originalAuthor.page.getByRole('alert')).toHaveText('该任务已不可访问，请返回任务列表查看当前任务');
+    const unavailable = '该任务已不可访问，请返回任务列表查看当前任务';
+    const notice = originalAuthor.page.getByRole('alert')
+      .and(originalAuthor.page.getByText(unavailable, { exact: true }));
+    await expect(notice).toBeVisible();
     await expect(originalAuthor.page.getByRole('button', { name: '返回任务列表', exact: true })).toBeVisible();
     await test.info().attach('intervention-recovery-old-task-message', { contentType: 'image/png',
       body: await originalAuthor.page.screenshot({ fullPage: true }) });
