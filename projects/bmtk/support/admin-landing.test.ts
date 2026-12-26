@@ -36,3 +36,12 @@ test('选组织后等待前端自动落地，不主动goto与身份读取的导�
   expect(automaticNavigations).toBe(1);
   expect(forcedNavigations).toBe(0);
 });
+
+test('人才版管理员落地等待试题模块入口，保留原组织跳转路径', async ({ page }) => {
+  await page.route('https://bmtk.test/question/course/manage', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8', body: '<nav class="aside-nav">题库</nav><button>新建试题模块</button>',
+  }));
+  await page.goto('/question/course/manage');
+  await waitForAdminLanding(page);
+  await expect(page.getByRole('button', { name: '新建试题模块', exact: true })).toBeVisible();
+});

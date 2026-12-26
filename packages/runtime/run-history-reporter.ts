@@ -86,7 +86,8 @@ export default class RunHistoryReporter implements Reporter {
     const project = test.parent.project();
     // 只记名单内的项目：离线检查一跑几十条，会把业务轨迹埋掉。
     if (this.options.projects && !this.options.projects.includes(project?.name ?? '')) return;
-    const environment = project?.metadata.runEnvironment;
+    const profile = test.annotations.find(item => item.type === 'environment')?.description;
+    const environment = profile ? project?.metadata.runEnvironments?.[profile] : project?.metadata.runEnvironment;
     const values = [
       clock.format(result.startTime), project?.name ?? '',
       environment?.name || '未命名环境', siteAddress(environment?.baseURL), test.title,

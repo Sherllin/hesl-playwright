@@ -29,10 +29,13 @@ async function login(page: Page, credentials: Credentials, tenantName: string, r
   const identity = await selectTenant(page, tenant, async () => {
     if (role === 'admin') await waitForAdminLanding(page);
   });
-  await expect.poll(() => readToken(page), { timeout: 30_000 }).not.toBe(previousToken);
-  await expect.poll(() => readToken(page), { timeout: 30_000 }).not.toBe('');
-  const token = await readToken(page);
-  expect(identity.tenantUserDTO.code, '当前登录者必须是指定账号').toBe(credentials.username);
+  // 只断言布尔值，失败报告不打印令牌和登录账号。
+  let token = '';
+  await expect.poll(async () => {
+    token = await readToken(page);
+    return token !== '' && token !== previousToken;
+  }, { timeout: 30_000, message: '选定组织后应取得新的登录令牌' }).toBe(true);
+  expect(identity.tenantUserDTO.code === credentials.username, '当前登录者必须是指定账号').toBe(true);
   expect(typeof identity.tenantUserDTO.id).toBe('string');
   expect(identity.tenantUserDTO.name).toBeTruthy();
   return { page, token, id: identity.tenantUserDTO.id, name: identity.tenantUserDTO.name };

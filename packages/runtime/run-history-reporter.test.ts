@@ -18,13 +18,15 @@ test('真实运行按编号倒序保留本地历史，列举用例不写历史',
       outputDir: ${JSON.stringify(join(dir, 'results'))},
       reporter: [[${JSON.stringify(resolve('packages/runtime/run-history-reporter.ts'))},
         { outputFile: ${JSON.stringify(history)} }]],
-      projects: [{ name: 'sample', metadata: { runEnvironment: {
+      projects: [{ name: 'sample', metadata: { runEnvironments: {
+        normal: { name: '高校对照', baseURL: 'https://normal.test' }
+      }, runEnvironment: {
         name: '离线 | 样例', baseURL: 'https://user:secret@example.test/?token=hidden'
       } } }]
     };`);
     writeFileSync(join(dir, 'sample.spec.cjs'), `const { test, expect } = require(${JSON.stringify(require.resolve('@playwright/test'))});
       test('CASE-LOCAL 通过', () => expect(1).toBe(1));
-      test('CASE-LOCAL 失败', () => expect(1).toBe(2));
+      test('CASE-LOCAL 失败', { annotation: { type: 'environment', description: 'normal' } }, () => expect(1).toBe(2));
       test.skip('CASE-LOCAL 跳过', () => {});
     `);
     const run = (...args: string[]) => spawnSync(process.execPath,
@@ -43,7 +45,7 @@ test('真实运行按编号倒序保留本地历史，列举用例不写历史',
     expect(content).toContain('https://example.test');
     expect(content).not.toMatch(/secret|token|hidden/);
     expect(content).toMatch(/CASE-LOCAL 通过.*通过.*\d+(?:\.\d)?s/);
-    expect(content).toMatch(/CASE-LOCAL 失败.*失败/);
+    expect(content).toMatch(/高校对照.*https:\/\/normal\.test.*CASE-LOCAL 失败.*失败/);
     expect(content).toMatch(/CASE-LOCAL 跳过.*跳过/);
     const second = run('--grep', '通过');
     expect(second.status, second.stdout + second.stderr).toBe(0);

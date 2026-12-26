@@ -307,3 +307,25 @@ pnpm run test:bmtk --grep 'CASE-014'
 沿用本机 `.env` 的六角色和 `BMTK_PDF_PYTHON`（PyMuPDF、Pillow、pypdf）。运行前确认六个账号已独占释放，CLI 与 UI 不要同时跑。每条新建并保留独立学科、样式、项目和三道题，不清库、不改已有题目，不读取产品源码仓。先用正常的版本化出题工作区 API 准备并确认含图片的单选、组合和简答题，再经真实 UI 审题、组卷暂存重进、审卷、制卷及下载；该专项不声称覆盖编辑器图片上传、原 Word 模板解析或旧确认键缓存迁移。
 
 检查实际 PDF 内原图身份/次数、比例、四角是否真的绘制完整、可打印页面/栏位范围、题号和正文是否被图片压住，以及跨页材料/答案完整。保存三份原始 PDF、每页截图、图片与文字坐标和本轮项目/定稿身份到报告附件；图片检查失败仍判整条 FAIL。无需手动准备题库、图片或 Word 文件，也不用重启已有 UI 面板。2026-10-28 用户本地两条均通过且无重试；验证与覆盖边界见[编写记录](docs/2026-10-28-tapd-1007402-migration.md)。
+
+### 人才版 34 项验收和高校版对照（CASE-015 ～ CASE-018）
+
+[按原验收项查找脚本、检查条件和模拟范围](docs/人才版34项覆盖对照.md) · [全仓业务用例清单](docs/业务用例清单.md)
+
+Playwright 面板可搜索编号。以下第一条只列举用例。后两条分别执行人才版和高校版，会在专用测试组织中写入数据。执行前核对账号占用、环境和下表的前置条件。
+
+```bash
+pnpm run test:bmtk --list --grep 'CASE-01[5678]\.'
+pnpm run test:bmtk --grep 'CASE-01[567]\.|CASE-018\.[234] '
+pnpm run test:bmtk --grep 'CASE-018\.1 '
+```
+
+| 用例入口 | 范围及前置条件 |
+|---|---|
+| [CASE-015.1～10](projects/bmtk/journeys/personnel-bank.spec.ts) | 题库、录题、状态与年份复用、容量和解析失败。保留原始内置模块和题型。015.5、015.6 需要设置 `BMTK_PERSONNEL_TEST_TENANT` 与专用组织全名一致，执行期间独占组织。015.8、015.10 需要开启 AI 入口。 |
+| [CASE-016.1～13](projects/bmtk/journeys/personnel-dedup.spec.ts) | 全库查重、标签生命周期、6 题重复样卷和审批重试。016.7 需要开启 AI 审卷。016.10 读取全局相似度阈值，要求为 85%，不会自动改设置。 |
+| [CASE-017.1～3](projects/bmtk/journeys/personnel-paper.spec.ts) 和 [017.4～7](projects/bmtk/journeys/personnel-style.spec.ts) | 保留两套预置样式和配套字体。检查样式编辑、预览、标签筛题、卷面、分卷、审卷、自动关联、正式 Word 和 PDF。 |
+| [CASE-018.1](projects/bmtk/journeys/personnel-normal.spec.ts) | 使用独立的高校站点和组织，配置 `BMTK_NORMAL_` 前缀的六角色、站点、组织和写入开关。仅登录高校管理员。另需人才版地址用于同源拦截。 |
+| [CASE-018.2～4](projects/bmtk/journeys/personnel-regression.spec.ts) | 通用 Word 加点字导入到导出。笔试和面试各用桌面引擎打开本轮原始 DOCX，重新排版后核对 PDF。 |
+
+人才版沿用 `.env.example` 的六个独立角色、`BMTK_ALLOW_WRITES=1` 和 `BMTK_PDF_PYTHON`，Python 需安装 pypdf、PyMuPDF、Pillow、openpyxl。所有场景串行。用例会保留 E2E 测试数据，016.7、017.2～3、018.2～4 会结束各自新建的项目。下载文件和跟踪记录仅保留在受控本机。执行 `pnpm run test:checks` 可单独检查测试工具，不登录产品。

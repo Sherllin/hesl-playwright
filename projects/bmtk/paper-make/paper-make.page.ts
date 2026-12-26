@@ -6,12 +6,12 @@ import { ProjectPage } from '../project-management/project.page';
 export class PaperMakePage {
   constructor(private readonly page: Page) { }
 
-  async associateStyle(style?: { id: string; name: string }, paperId?: string) {
+  async associateStyle(style?: { id: string; name: string }, paperId?: string, previous = '-') {
     const section = this.page.locator('section').filter({ has: this.page.getByRole('heading', { name: '试卷样式关联' }) });
     // 单卷场景用稳定的试卷标题定位行；关联后占位符会消失，不能作为行定位的前提。
     const row = section.locator('div.border-b').filter({ has: this.page.getByRole('heading', { level: 2 }) });
     await expect(row).toHaveCount(1);
-    await expect(row.getByText('-', { exact: true })).toHaveCount(1);
+    await expect(row.getByText(previous, { exact: true })).toBeVisible();
     await row.getByRole('button', { name: /关联样式/ }).click();
     const modal = this.page.locator('.ant-modal-content').filter({ hasText: '选择试卷使用的样式' });
     const confirm = modal.getByRole('button', { name: /^关\s*联$/ });
@@ -56,7 +56,11 @@ export class PaperMakePage {
     return this.download('答案', 'DOCX', content);
   }
 
-  private async download(kind: '试卷' | '答案', format: 'PDF' | 'DOCX', selected: string[]): Promise<Buffer> {
+  async downloadPaper(paperId: string, format: 'PDF' | 'DOCX'): Promise<Buffer> {
+    return this.download('试卷', format, ['题目'], paperId);
+  }
+
+  private async download(kind: '试卷' | '答案', format: 'PDF' | 'DOCX', selected: string[], paperId?: string): Promise<Buffer> {
     const action = this.page.getByRole('button', { name: `下载${kind}`, exact: true });
     await expect(action).toHaveCount(1);
     await action.click();
@@ -70,6 +74,9 @@ export class PaperMakePage {
         if (await checkbox.isChecked() !== selected.includes(name)) await dialog.getByText(name, { exact: true }).click();
         await expect(checkbox).toBeChecked({ checked: selected.includes(name) });
       }
+    } else if (format === 'DOCX') {
+      await dialog.getByRole('radio', { name: 'Word（.docx）', exact: true }).check();
+      await expect(dialog.getByText('题目', { exact: true })).toBeVisible();
     } else {
       const pdf = dialog.getByRole('radio', { name: 'PDF', exact: true });
       if (await pdf.isVisible()) {
@@ -84,7 +91,8 @@ export class PaperMakePage {
       this.page.waitForEvent('download', { timeout: 90_000 }),
       dialog.getByRole('button', { name: /^确\s*定$/ }).click(),
     ]);
-    const sent = parseJson<{ format: string; content: string[] }>(response.request().postData()!);
+    const sent = parseJson<{ format: string; content: string[]; paperId: string; artifactType: string }>(response.request().postData()!);
+    if (paperId) expect(sent).toMatchObject({ paperId, artifactType: 'PAPER' });
     expect(sent.format).toBe(format);
     expect([...sent.content].sort()).toEqual(selected.map(name => name === '题目' ? 'QUESTION' : 'ANSWER').sort());
     const ticket = await businessResponse<{ traceId: string; artifactId: string }>(response);
